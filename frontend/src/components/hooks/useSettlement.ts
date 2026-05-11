@@ -8,5 +8,6 @@ export function useSettlement() {
   return useQuery({
     queryKey: ["settlement", start, end],
     queryFn: () => api.settlement(startIso(), endIso()),
+    refetchInterval: 3_000,
   });
 }

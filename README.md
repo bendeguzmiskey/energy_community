@@ -35,18 +35,62 @@ and compares it against traditional grid billing.
 
 ## Prerequisites
 
-- Podman (tested with 5.x)
-- Python 3.11+ (Python 3.14 is not supported by pydantic-core 2.27; use 3.11 in the venv)
-- Node 20+ / npm 10+
+- Podman 4.4+ (Compose v2 plugin with health-check `depends_on` support)
+- For local development without containers: Python 3.11 (pydantic-core 2.27 doesn't build on 3.14) and Node 20+ / npm 10+
 
-## 1. Start PostgreSQL in Podman
+## Quickstart — containerized demo (recommended)
+
+Three independent containers wired on a shared Podman network. Start them in order.
+
+```bash
+# One-off: shared network
+podman network create energy-net
+
+# 1. Database + backend + frontend (this repo)
+podman compose up --build         # in energy_community/
+
+# 2. PowerMocker streamer (separate repo)
+podman compose -f powermocker/docker-compose.yml up --build
+```
+
+Then open **http://localhost:8080** for the UI. Backend is exposed at `:8000`, PowerMocker at `:9000`, Postgres at `:5433`.
+
+Trigger a data stream once everything is up:
+
+```bash
+# Drop existing data, then replay 30 days at 500 ms/day
+curl -X POST http://localhost:9000/start \
+     -H 'Content-Type: application/json' \
+     -d '{"days": 30, "delay_ms": 500, "drop_first": true}'
+
+curl http://localhost:9000/status     # progress
+curl -X POST http://localhost:9000/stop
+```
+
+### Windows (Podman Desktop)
+
+1. Install [Podman Desktop](https://podman-desktop.io/) and enable the Compose extension (bundles `podman compose`).
+2. Start the Podman machine from the tray.
+3. Open **PowerShell** in the repo root and run the same commands:
+   ```powershell
+   podman network create energy-net
+   podman compose up --build
+   podman compose -f powermocker\docker-compose.yml up --build
+   ```
+4. WSL2 is not required, but if you already use it, the Linux commands above work unchanged inside a WSL shell.
+
+If `podman compose` complains about `depends_on: condition: service_healthy`, upgrade Podman to 4.4+ — older versions ignore that field and may start the backend before Postgres is ready.
+
+## Development (no containers)
+
+### 1. Start PostgreSQL in Podman
 
 ```bash
 ./scripts/start_db.sh
 # → localhost:5433, user=energy, password=energy, db=energy_community
 ```
 
-## 2. Backend
+### 2. Backend
 
 ```bash
 cd backend
@@ -69,7 +113,7 @@ On first startup the 6 hardcoded users are seeded automatically.
 | POST   | `/api/data-drop`         | truncates `energy_records` (Demo reset)                   |
 | POST   | `/webhook/powermocker`   | batch ingestion endpoint (15-min records)                 |
 
-## 3. Upload simulated data from PowerMocker
+### 3. Upload simulated data from PowerMocker
 
 The upstream PowerMocker already ships a generated CSV
 (`powermocker/haz_adatok/osszes_haz_adat.csv`). Re-generate it via
@@ -84,7 +128,7 @@ cd powermocker
 `generator.py` also posts to the backend automatically
 (URL configurable via `POWERMOCKER_WEBHOOK_URL`).
 
-## 4. Frontend
+### 4. Frontend
 
 ```bash
 cd frontend
@@ -101,7 +145,7 @@ UI features
 - Prosumer profit increment — bar chart showing extra revenue vs grid-only.
 - Source mix — visual cue for solar vs grid share in the latest hour.
 
-## 5. Playwright tests (headed Chrome)
+### 5. Playwright tests (headed Chrome)
 
 ```bash
 cd frontend

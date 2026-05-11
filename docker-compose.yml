@@ -1,0 +1,47 @@
+services:
+  db:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: energy
+      POSTGRES_PASSWORD: energy
+      POSTGRES_DB: energy_community
+    ports:
+      - "5433:5432"
+    volumes:
+      - energy-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U energy -d energy_community"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks:
+      - energy-net
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://energy:energy@db:5432/energy_community
+      CORS_ORIGINS: http://localhost:8080,http://localhost:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - energy-net
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    networks:
+      - energy-net
+
+volumes:
+  energy-pgdata:
+
+networks:
+  energy-net:
+    external: true
